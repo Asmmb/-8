@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>حل المعادلات من الدرجة الأولى</title>
+<style>
+:root{--ink:#254b43;--accent:#d66a4d;--paper:#fffefa;--line:#e8e4dc;--soft:#f3f6f2}
+*{box-sizing:border-box}
+body{margin:0;background:#f4f5f2;color:#26332f;font-family:Tahoma,Arial,sans-serif}
+main{max-width:900px;margin:28px auto;padding:0 16px}
+.card{background:var(--paper);border:1px solid #e5e5df;border-radius:18px;padding:24px;box-shadow:0 8px 28px #24352b0d}
+h1{margin:0 0 8px;color:var(--ink);font-size:25px}
+.sub{color:#68736e;margin:0 0 22px;line-height:1.8}
+label{display:block;font-weight:bold;margin:0 0 8px}
+.entry{display:flex;gap:10px;flex-wrap:wrap}
+input{flex:1;min-width:220px;border:1.5px solid #cbd5ce;border-radius:12px;padding:14px 16px;font-size:21px;direction:ltr;text-align:center;font-family:Cambria,serif}
+button{border:0;border-radius:12px;padding:12px 18px;font-size:15px;font-weight:bold;cursor:pointer;background:var(--ink);color:white}
+button.secondary{background:#e9efea;color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.examples{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.examples button{font-size:13px;padding:8px 12px}
+.hint{font-size:13px;color:#6d7771;line-height:1.8;margin-top:12px}
+.error{color:#a52f24;background:#fff0ed;border-radius:10px;padding:10px 12px;margin-top:14px;display:none}
+.result{margin-top:24px;display:none}
+.toolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.progress{margin-inline-start:auto;color:#64716a;font-size:13px}
+.steps{display:flex;flex-direction:column;gap:9px}
+.step{display:none;align-items:center;gap:12px;border:1px solid var(--line);border-radius:13px;padding:12px 14px;background:#fff}
+.step.visible{display:flex;background:#fff}
+.step.current{border-color:#7a9b8b;background:var(--soft)}
+.dot{width:25px;height:25px;flex:0 0 25px;border:2px solid #b8c5bc;border-radius:50%;display:grid;place-items:center;color:white;font-size:13px}
+.step.visible .dot{background:var(--ink);border-color:var(--ink)}
+.steptext{flex:1;min-width:0}
+.reason{font-size:12px;color:#718078;margin-bottom:4px}
+.math{direction:ltr;text-align:left;font-family:Cambria,"Times New Roman",serif;font-size:clamp(20px,3.4vw,27px);color:#304d45;overflow-wrap:anywhere}
+.answer{margin-top:18px;padding:17px;border-radius:14px;background:#edf4ee;border:1px solid #d8e6da;display:none}
+.answer strong{color:var(--ink)}
+.answer .math{font-size:30px;font-weight:bold;text-align:center;margin-top:7px}
+.note{font-size:13px;color:#65736b;margin-top:9px;line-height:1.7}
+@media(max-width:560px){.card{padding:17px}.entry{flex-direction:column}input{width:100%}.entry button{width:100%}.progress{margin-inline-start:0;width:100%}}
+</style>
+</head>
+<body>
+<main>
+<section class="card">
+<h1>حلّ المعادلات من الدرجة الأولى</h1>
+<p class="sub">أدخل المعادلة التي تريد حلّها، ثم تابع خطوات الحل تدريجيًا كما في المثال المصوّر.</p>
+<label for="equation">المعادلة الرياضية</label>
+<div class="entry">
+<input id="equation" type="text" value="2x + 4 - 1 = 4x + 1" autocomplete="off" spellcheck="false" aria-label="اكتبي المعادلة">
+<button id="solve">حلّ المعادلة</button>
+</div>
+<div class="examples">
+<button class="secondary" data-eq="2x + 4 - 1 = 4x + 1">مثال 1</button>
+<button class="secondary" data-eq="3x - 7 = 2x + 5">مثال 2</button>
+<button class="secondary" data-eq="5(x - 2) = 2x + 4">مثال 3</button>
+<button class="secondary" data-eq="x/2 + 3 = 7">مثال 4</button>
+</div>
+<div class="hint">يمكنك استعمال: <bdi dir="ltr">x</bdi>، والأعداد، والجمع والطرح والضرب والقسمة والأقواس. مثال: <bdi dir="ltr">3(x+2)=2x-1</bdi>.</div>
+<div class="error" id="error" role="alert"></div>
+
+<section class="result" id="result">
+<div class="toolbar">
+<button id="next">الخطوة التالية</button>
+<button class="secondary" id="all">إظهار جميع الخطوات</button>
+<button class="secondary" id="reset">إعادة من البداية</button>
+<span class="progress" id="progress"></span>
+</div>
+<div class="steps" id="steps"></div>
+<div class="answer" id="answer">
+<strong>مجموعة الحل:</strong>
+<div class="math" id="final"></div>
+<div class="note" id="verification"></div>
+</div>
+</section>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let generatedSteps = [], shown = 0;
+
+function tokenize(s){
+  s=s.replace(/[×·]/g,'*').replace(/[−–]/g,'-').replace(/÷/g,'/');
+  s=s.replace(/(\d),(\d)/g,'$1.$2');
+  const t=[]; let i=0;
+  while(i<s.length){
+    if(/\s/.test(s[i])){i++;continue;}
+    if(/[0-9.]/.test(s[i])){
+      let j=i, dots=0; while(j<s.length && /[0-9.]/.test(s[j])){if(s[j]==='.')dots++;j++;}
+      if(dots>1) throw Error('تحققي من كتابة العدد العشري.');
+      t.push({type:'num',v:Number(s.slice(i,j))});i=j;continue;
+    }
+    if(/[a-zA-Z]/.test(s[i])){let j=i;while(j<s.length&&/[a-zA-Z]/.test(s[j]))j++;let v=s.slice(i,j);if(v.toLowerCase()!=='x')throw Error('المجهول المدعوم حاليًا هو x فقط.');t.push({type:'x'});i=j;continue;}
+    if('+-*/()'.includes(s[i])){t.push({type:s[i]});i++;continue;}
+    throw Error('يوجد رمز غير مدعوم: '+s[i]);
+  }
+  // Insert implicit multiplication: 2x, 2(x+1), (x+1)(x-1)
+  const out=[];
+  for(let k=0;k<t.length;k++){
+    const a=t[k], b=t[k+1];out.push(a);
+    if(b && ((a.type==='num'||a.type==='x'||a.type===')')&&(b.type==='x'||b.type==='(')))out.push({type:'*'});
+  }
+  return out;
+}
+function parseExpr(tokens){
+  let p=0;
+  const peek=()=>tokens[p]?.type;
+  const take=()=>tokens[p++];
+  function expr(){let v=term();while(peek()==='+'||peek()==='-'){let op=take().type,w=term();v=op==='+'?add(v,w):add(v,scale(w,-1));}return v;}
+  function term(){let v=factor();while(peek()==='*'||peek()==='/'){let op=take().type,w=factor();if(op==='*'){if(v.a!==0&&w.a!==0)throw Error('هذه ليست معادلة من الدرجة الأولى.');v=v.a!==0?scale(v,w.b):w.a!==0?scale(w,v.b):C(v.b*w.b);}else{if(w.a!==0||w.b===0)throw Error('القسمة يجب أن تكون على عدد ثابت غير صفري.');v=scale(v,1/w.b);}}return v;}
+  function factor(){let z=take();if(!z)throw Error('هناك جزء ناقص في المعادلة.');if(z.type==='+')return factor();if(z.type==='-')return scale(factor(),-1);if(z.type==='num')return C(z.v);if(z.type==='x')return X();if(z.type==='('){let v=expr();if(peek()!==')')throw Error('تأكدي من إغلاق الأقواس.');take();return v;}throw Error('تحققي من صياغة المعادلة.');}
+  let v=expr();if(p!==tokens.length)throw Error('تعذّر فهم المعادلة؛ تحققي من ترتيب الرموز.');return v;
+}
+const C=b=>({a:0,b}), X=()=>({a:1,b:0}), add=(u,v)=>({a:u.a+v.a,b:u.b+v.b}), scale=(u,k)=>({a:u.a*k,b:u.b*k});
+function parseSide(s){let t=tokenize(s);if(!t.length)throw Error('أدخلي طرفي المعادلة.');return parseExpr(t);}
+function fmt(n){if(Math.abs(n)<1e-10)n=0;return Number(n.toFixed(6)).toString();}
+function term(a, variable=true){if(Math.abs(a)<1e-10)return '';let abs=Math.abs(a), core=(abs===1?'':fmt(abs))+(variable?'x':'');return (a<0?'-':'')+core;}
+function linear(v){let parts=[];if(Math.abs(v.a)>1e-10)parts.push(term(v.a));if(Math.abs(v.b)>1e-10){let c=fmt(Math.abs(v.b));parts.push((parts.length?(v.b<0?' - ':' + '):(v.b<0?'-':''))+c);}return parts.join('')||'0';}
+function eq(l,r){return linear(l)+' = '+linear(r);}
+function addStep(reason,math){generatedSteps.push({reason,math});}
+function build(l0,r0){
+  generatedSteps=[]; let l={...l0},r={...r0};
+  // Collect and simplify each side
+  let ls=linear(l),rs=linear(r);
+  if(ls!==eq(l0,l0).split(' = ')[0] || rs!==eq(r0,r0).split(' = ')[0]){} 
+  addStep('نبسّط الحدود المتشابهة في كل طرف',eq(l,r));
+  if(Math.abs(r.a)>1e-10){
+    let k=r.a;
+    l=add(l,scale({a:k,b:0},-1));r=add(r,scale({a:k,b:0},-1));
+    addStep('نطرح '+fmt(k)+'x من طرفَي المعادلة',eq(l,r));
+  }
+  if(Math.abs(l.b)>1e-10){
+    let k=l.b;l=add(l,C(-k));r=add(r,C(-k));
+    addStep('نطرح '+fmt(k)+' من طرفَي المعادلة',eq(l,r));
+  }
+  if(Math.abs(l.a)>1e-10){
+    let k=l.a;l=scale(l,1/k);r=scale(r,1/k);
+    addStep('نقسم طرفَي المعادلة على '+fmt(k),eq(l,r));
+  }
+  let A=l.a, B=r.b;
+  if(Math.abs(A)<1e-10){
+    $('answer').style.display='block';
+    $('final').textContent=Math.abs(B)<1e-10?'كل عدد حقيقي حلّ للمعادلة':'لا يوجد حلّ';
+    $('verification').textContent=Math.abs(B)<1e-10?'وصلنا إلى مساواة صحيحة دائمًا.':'وصلنا إلى مساواة مستحيلة.';
+  }else{
+    const x=B/A;
+    $('answer').style.display='block';
+    $('final').textContent='x = '+fmt(x);
+    $('verification').textContent='للتحقق: نعوّض '+fmt(x)+' مكان x في المعادلة الأصلية.';
+  }
+  renderSteps();
+}
+function renderSteps(){
+  const host=$('steps');host.innerHTML='';
+  generatedSteps.forEach((s,i)=>{
+    const d=document.createElement('div');d.className='step'+(i<shown?' visible':'')+(i===shown-1?' current':'');
+    d.innerHTML='<span class="dot">'+(i<shown?'✓':'')+'</span><div class="steptext"><div class="reason"></div><div class="math"></div></div>';
+    d.querySelector('.reason').textContent=s.reason;d.querySelector('.math').textContent=s.math;host.appendChild(d);
+  });
+  $('progress').textContent='الخطوة '+shown+' من '+generatedSteps.length;
+  $('next').disabled=shown>=generatedSteps.length;
+}
+function solve(){
+  $('error').style.display='none';$('result').style.display='none';
+  try{
+    const raw=$('equation').value;const parts=raw.split('=');
+    if(parts.length!==2)throw Error('اكتبي معادلة تحتوي على علامة = واحدة فقط.');
+    const l=parseSide(parts[0]),r=parseSide(parts[1]);
+    // Build the solution steps without displaying the original equation as a separate step.
+    build(l,r);shown=1;renderSteps();$('result').style.display='block';
+    $('answer').style.display='none';
+  }catch(e){$('error').textContent=e.message;$('error').style.display='block';}
+}
+$('solve').addEventListener('click',solve);
+$('equation').addEventListener('keydown',e=>{if(e.key==='Enter')solve();});
+document.querySelectorAll('[data-eq]').forEach(b=>b.addEventListener('click',()=>{$('equation').value=b.dataset.eq;solve();}));
+$('next').addEventListener('click',()=>{shown=Math.min(shown+1,generatedSteps.length);renderSteps();if(shown===generatedSteps.length)$('answer').style.display='block';});
+$('all').addEventListener('click',()=>{shown=generatedSteps.length;renderSteps();$('answer').style.display='block';});
+$('reset').addEventListener('click',()=>{shown=1;renderSteps();$('answer').style.display='none';});
+solve();
+</script>
+</body>
+</html>
